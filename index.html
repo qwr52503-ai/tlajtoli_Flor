@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tlajtoli – Aprende náhuatl</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script src="js/api.js"></script><script src="js/app.js"></script>
+</head>
+<body>
+<div class="app-shell" x-data="app()" x-init="init()" x-cloak>
+
+<!-- LOGIN / REGISTRO -->
+<div x-show="!loading && !user" class="auth-wrap">
+  <div class="auth-card">
+    <h1 class="brand text-center display-5 mb-1">tlajtoli</h1>
+    <p class="text-center text-muted mb-4">Aprende náhuatl paso a paso</p>
+    <div>
+      <input x-show="modo=='register'" x-model="f.nombre" class="form-control mb-2" placeholder="Nombre">
+      <input x-model="f.correo" type="email" class="form-control mb-2" placeholder="Correo">
+      <input x-model="f.contrasena" type="password" class="form-control mb-2" placeholder="Contraseña" @keyup.enter="auth()">
+      <div class="text-danger small mb-2" x-text="err"></div>
+      <button class="btn btn-b w-100 py-2" @click="auth()" x-text="modo=='login'?'Iniciar sesión':'Crear cuenta'"></button>
+      <button class="btn btn-link w-100 mt-1" @click="modo=modo=='login'?'register':'login';err=''" x-text="modo=='login'?'¿No tienes cuenta? Regístrate':'Ya tengo cuenta'"></button>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div x-show="user" class="app-layout">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="d-flex align-items-center gap-3">
+        <div class="avatar" x-text="(user?.nombre||'?')[0].toUpperCase()"></div>
+        <div class="d-none d-sm-block">
+          <div class="fw-bold lh-sm" x-text="user?.nombre"></div>
+          <span class="xp-pill" x-text="'✨ '+(stats.xp||0)+' XP'"></span>
+        </div>
+      </div>
+      <span class="brand topbar-brand">tlajtoli</span>
+      <button class="streak-btn" @click="racha=true">⚡ <b x-text="stats.dias||0"></b> <span class="d-none d-sm-inline fw-semibold small">días de racha</span></button>
+    </div>
+  </header>
+
+  <main class="app-main">
+
+    <!-- EXPLORAR -->
+    <section x-show="tab=='explorar'">
+      <div class="explore-hero">
+        <h1 class="hero-title display-6">¡Niltze, <span x-text="(user?.nombre||'').split(' ')[0]||'estudiante'"></span>!</h1>
+        <p class="hero-sub">Traduce palabras en náhuatl o español y continúa tu aprendizaje</p>
+        <div class="search-wrap">
+          <input class="form-control search-input" placeholder="🔍 Traducir en náhuatl o español" x-model="q" @input.debounce.300ms="buscar()">
+        </div>
+      </div>
+
+      <div x-show="q">
+        <div class="lbl mb-3">Resultados de búsqueda</div>
+        <div class="grid-vocab mb-4">
+          <template x-for="w in res" :key="w.id_vocabulario">
+            <div class="cardx d-flex gap-3 align-items-center">
+              <template x-if="w.imgreferencia"><img class="wimg" :src="w.imgreferencia"></template>
+              <div><b x-text="w.termino_nahuatl"></b><div class="text-muted" x-text="w.traduccion_espanol"></div></div>
+            </div>
+          </template>
+        </div>
+        <div x-show="!res.length && q.length>1" class="cardx text-center text-muted">No se encontraron palabras para "<span x-text="q"></span>".</div>
+      </div>
+
+      <div x-show="!q">
+        <div class="section-head">
+          <div class="lbl">Continúa aprendiendo</div>
+        </div>
+        <div class="grid-cards">
+          <template x-if="siguiente">
+            <div class="cardx d-flex flex-column justify-content-between" @click="abrir(siguiente.id_leccion)" role="button">
+              <div>
+                <div class="card-icon">🍎</div>
+                <div class="lbl mb-1">Siguiente lección</div>
+                <h5 class="fw-bold mb-3" x-text="siguiente.titulo"></h5>
+              </div>
+              <div>
+                <div class="bar"><i :style="'width:'+siguiente.porcentaje+'%'"></i></div>
+                <div class="card-cta">Continuar lección →</div>
+              </div>
+            </div>
+          </template>
+          <template x-if="!siguiente">
+            <div class="cardx text-center d-flex flex-column align-items-center justify-content-center">
+              <div style="font-size:2rem" class="mb-2">🎉</div>
+              <div class="fw-semibold">¡Completaste todo el contenido disponible!</div>
+            </div>
+          </template>
+
+          <div class="cardx d-flex flex-column justify-content-between" @click="tab='vocab'" role="button">
+            <div>
+              <div class="card-icon">📚</div>
+              <div class="lbl mb-1">Vocabulario</div>
+              <h5 class="fw-bold mb-1">Mis palabras</h5>
+              <div class="text-muted small" x-text="(stats.palabras||0)+' de '+(stats.total_palabras||0)+' aprendidas'"></div>
+            </div>
+            <div>
+              <div class="bar mt-3"><i :style="'width:'+(stats.total_palabras?stats.palabras/stats.total_palabras*100:0)+'%'"></i></div>
+              <div class="card-cta">Repasar vocabulario →</div>
+            </div>
+          </div>
+
+          <template x-if="dia">
+            <div class="cardx cardx-accent d-flex flex-column justify-content-between">
+              <div class="d-flex justify-content-between align-items-start gap-3">
+                <div>
+                  <div class="lbl mb-2">Palabra del día</div>
+                  <h3 class="fw-bold mb-1" style="color:var(--bd)" x-text="dia.termino_nahuatl"></h3>
+                  <div class="fs-6" x-text="dia.traduccion_espanol"></div>
+                </div>
+                <template x-if="dia.imgreferencia"><img class="wimg" :src="dia.imgreferencia"></template>
+              </div>
+              <div class="small mt-3" style="color:var(--b)">✨ Aprende una nueva palabra cada día</div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- APRENDER -->
+    <section x-show="tab=='aprender'">
+      <div class="mb-4">
+        <h2 class="fw-bold mb-1">Aprender</h2>
+        <p class="text-muted mb-0">Selecciona una unidad para ver sus lecciones</p>
+      </div>
+      <template x-for="n in curso" :key="n.id_nivel">
+        <div class="mb-4">
+          <div class="lbl mb-3" x-text="n.nombre_nivel"></div>
+          <div class="grid-units">
+            <template x-for="u in n.unidades" :key="u.id_unidad">
+              <div class="cardx" @click="abierta=abierta==u.id_unidad?null:u.id_unidad" role="button">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                  <h5 class="fw-bold mb-0" x-text="u.titulo_unidad"></h5>
+                  <span class="badge rounded-pill text-bg-light border" x-text="pct(u)==100?'🏆 Completada':u.hechas+'/'+u.total"></span>
+                </div>
+                <div class="bar mt-3"><i :style="'width:'+pct(u)+'%'"></i></div>
+                <div x-show="abierta==u.id_unidad" class="mt-3 pt-2 border-top">
+                  <template x-for="l in u.lecciones" :key="l.id_leccion">
+                    <div class="opt" @click.stop="abrir(l.id_leccion)"><span x-text="l.estado=='completada'?'✅':'▶️'"></span> <span x-text="l.titulo"></span></div>
+                  </template>
+                  <div x-show="!u.lecciones.length" class="text-muted small">Sin lecciones todavía.</div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+      <div x-show="!curso.length" class="cardx text-center text-muted">Aún no hay niveles. El administrador los agregará pronto.</div>
+    </section>
+
+    <!-- VOCABULARIO -->
+    <section x-show="tab=='vocab'">
+      <div class="cardx mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h2 class="fw-bold mb-0">Vocabulario</h2>
+          <div>⭐ <b x-text="stats.palabras||0"></b> de <span x-text="stats.total_palabras||0"></span> palabras aprendidas</div>
+        </div>
+        <div class="bar"><i :style="'width:'+(stats.total_palabras?stats.palabras/stats.total_palabras*100:0)+'%'"></i></div>
+      </div>
+      <template x-for="[nombre,ws] in lista" :key="nombre">
+        <div class="mb-4">
+          <div class="lbl mb-3" x-text="nombre+' · '+ws.length"></div>
+          <div class="grid-vocab">
+            <template x-for="w in ws" :key="w.id_vocabulario">
+              <div class="cardx d-flex gap-3 align-items-center py-3" :style="w.aprendida?'':'opacity:.58'">
+                <template x-if="w.imgreferencia"><img class="wimg" :src="w.imgreferencia"></template>
+                <div class="flex-grow-1"><b x-text="w.termino_nahuatl"></b><div class="text-muted small" x-text="w.traduccion_espanol"></div></div>
+                <span x-text="w.aprendida?'✅':'🔒'"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- GRAMÁTICA -->
+    <section x-show="tab=='gramatica'">
+      <div class="mb-4">
+        <h2 class="fw-bold mb-1">Lecciones de gramática</h2>
+        <p class="text-muted mb-0">Explora las reglas y estructuras del náhuatl</p>
+      </div>
+      <template x-for="n in curso" :key="n.id_nivel">
+        <div class="mb-4">
+          <div class="lbl mb-3" x-text="n.nombre_nivel"></div>
+          <div class="grid-units">
+            <template x-for="u in n.unidades" :key="u.id_unidad">
+              <div class="cardx">
+                <h5 class="fw-bold mb-3" x-text="u.titulo_unidad"></h5>
+                <template x-for="l in u.lecciones" :key="l.id_leccion">
+                  <div class="opt" @click="abrir(l.id_leccion)" x-text="'📖 '+l.titulo"></div>
+                </template>
+                <div x-show="!u.lecciones.length" class="text-muted small">Sin lecciones todavía.</div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- MÁS -->
+    <section x-show="tab=='mas'">
+      <h2 class="fw-bold mb-4">Tu perfil y más</h2>
+      <div class="grid-profile">
+        <div class="d-flex flex-column gap-3">
+          <div class="cardx text-center py-4">
+            <div class="avatar mx-auto mb-3" style="width:64px;height:64px;font-size:1.6rem" x-text="(user?.nombre||'?')[0].toUpperCase()"></div>
+            <div class="lbl mb-1">Tu perfil</div>
+            <h4 class="fw-bold mb-1" x-text="user?.nombre"></h4>
+            <div>✨ <b x-text="stats.xp||0"></b> puntos de experiencia</div>
+          </div>
+          <div class="cardx text-muted text-center">🎮 Juegos · próximamente</div>
+          <div class="d-flex flex-column gap-2">
+            <a x-show="user?.rol=='admin'" href="admin.html" class="btn btn-outline-secondary w-100 py-2">Panel de administrador</a>
+            <button class="btn btn-outline-danger w-100 py-2" @click="salir()">Cerrar sesión</button>
+          </div>
+        </div>
+        <div class="cardx">
+          <div class="lbl mb-3">Insignias</div>
+          <template x-for="i in stats.insignias||[]">
+            <div class="mb-2 p-2 rounded-3 bg-light">🏅 <b x-text="i.nombre_insignia"></b> <span class="text-muted small" x-text="'– '+i.descripcion"></span></div>
+          </template>
+          <div x-show="!(stats.insignias||[]).length" class="text-muted small">Completa lecciones para ganar insignias.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LECCIÓN -->
+    <section x-show="tab=='leccion'">
+      <div class="section-narrow">
+        <template x-if="lec"><div>
+          <button class="btn btn-sm btn-light border mb-3" @click="quiz=null;tab='aprender'">← Volver</button>
+          <h3 class="fw-bold mb-3" x-text="lec.titulo"></h3>
+          <div x-show="!quiz">
+            <p class="cardx" style="white-space:pre-line" x-text="lec.contenido_teorico||'Sin teoría.'"></p>
+            <div class="grid-vocab mb-3">
+              <template x-for="w in lec.vocabulario" :key="w.id_vocabulario">
+                <div class="cardx d-flex gap-3 align-items-center py-3">
+                  <template x-if="w.imgreferencia"><img class="wimg" :src="w.imgreferencia"></template>
+                  <div><b x-text="w.termino_nahuatl"></b><div class="text-muted" x-text="w.traduccion_espanol"></div></div>
+                </div>
+              </template>
+            </div>
+            <button class="btn btn-b w-100 py-2" @click="practicar()">Practicar</button>
+          </div>
+          <template x-if="quiz && !quiz.fin"><div class="cardx">
+            <div class="bar mb-3"><i :style="'width:'+(quiz.i/quiz.qs.length*100)+'%'"></i></div>
+            <div class="lbl">¿Qué significa?</div>
+            <template x-if="quiz.qs[quiz.i].imagen"><img :src="quiz.qs[quiz.i].imagen" class="wimg my-2" style="width:96px;height:96px"></template>
+            <h2 class="brand mb-3" x-text="quiz.qs[quiz.i].pregunta"></h2>
+            <div class="grid-opts">
+              <template x-for="o in quiz.qs[quiz.i].opciones" :key="o">
+                <button class="opt" :class="cls(o)" @click="elegir(o)" x-text="o"></button>
+              </template>
+            </div>
+            <button x-show="quiz.sel!==null" class="btn btn-b w-100 mt-3 py-2" @click="sig()" x-text="quiz.i+1<quiz.qs.length?'Siguiente':'Terminar'"></button>
+          </div></template>
+          <template x-if="quiz && quiz.fin"><div class="text-center cardx py-4">
+            <div style="font-size:3rem" x-text="quiz.res?.aprobado?'🏆':'💪'"></div>
+            <h4 class="fw-bold" x-text="quiz.ok+' / '+quiz.qs.length+' correctas'"></h4>
+            <p x-text="quiz.res?.aprobado?'¡Lección completada! +'+quiz.res.xp+' XP':'Necesitas 60% para completarla. ¡Inténtalo otra vez!'"></p>
+            <template x-for="i in quiz.res?.insignias||[]"><div class="mb-1">🏅 Nueva insignia: <b x-text="i"></b></div></template>
+            <button class="btn btn-b px-5 mt-2" @click="tab='aprender'">Continuar</button>
+          </div></template>
+        </div></template>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bnav">
+    <div class="bnav-head">
+      <div class="brand bnav-brand">tlajtoli</div>
+      <div class="bnav-sub">Náhuatl paso a paso</div>
+    </div>
+    <button :class="tab=='explorar'&&'on'" @click="tab='explorar'"><span>🔍</span>Explorar</button>
+    <button :class="['aprender','leccion'].includes(tab)&&'on'" @click="tab='aprender'"><span>🍎</span>Aprender</button>
+    <button :class="tab=='vocab'&&'on'" @click="tab='vocab'"><span>📚</span>Vocabulario</button>
+    <button :class="tab=='gramatica'&&'on'" @click="tab='gramatica'"><span>📝</span>Gramática</button>
+    <button :class="tab=='mas'&&'on'" @click="tab='mas'"><span>▦</span>Más</button>
+    <div class="bnav-foot">🌿 Aprende a tu ritmo</div>
+  </nav>
+
+  <!-- RACHA -->
+  <div class="sheet" x-show="racha" @click.self="racha=false">
+    <div><div class="lbl">Tu buena racha</div><div style="font-size:4rem">⚡</div>
+      <h1 class="fw-bold"><span x-text="stats.dias||0"></span> días</h1>
+      <p>🏆 Mejor racha: <b x-text="(stats.mejor||0)+' días'"></b></p>
+      <p x-text="stats.hoy?'✅ ¡Ya practicaste hoy!':'⏳ Practica hoy para mantener tu racha'"></p>
+      <button class="btn btn-b px-5" @click="racha=false;tab='aprender'">Seguir aprendiendo</button></div>
+  </div>
+</div>
+</div>
+</body></html>

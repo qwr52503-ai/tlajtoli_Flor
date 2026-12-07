@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tlajtoli – Administración</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script src="js/api.js"></script><script src="js/admin.js"></script>
+</head>
+<body class="bg-light" x-data="admin()" x-init="init()" @keydown.escape.window="cerrar()" x-cloak>
+
+<div x-show="ok">
+  <nav class="navbar navbar-dark px-3 px-md-4 py-3" style="background:var(--b)">
+    <span class="navbar-brand fw-bold mb-0">Tlajtoli · Panel de administración</span>
+    <div class="d-flex gap-2">
+      <a href="index.html?app=1" class="btn btn-sm btn-light">Ver app</a>
+      <button class="btn btn-sm btn-outline-light" @click="salir()">Salir</button>
+    </div>
+  </nav>
+
+  <div class="container-fluid px-3 px-md-4 py-4" style="max-width:1360px">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+      <ul class="nav nav-pills flex-wrap gap-1 mb-0">
+        <template x-for="(d,k) in T" :key="k">
+          <li class="nav-item">
+            <button class="nav-link" :class="tab==k&&'active'" :style="tab==k&&'background:var(--b)'" @click="ir(k)" x-text="d.t"></button>
+          </li>
+        </template>
+      </ul>
+      <div class="d-flex align-items-center gap-3">
+        <span x-show="msg" class="small fw-semibold text-success" x-text="msg"></span>
+        <button class="btn btn-b px-3 py-2" @click="nuevo()" x-text="'+ Agregar '+T[tab].t"></button>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="ps-3">ID</th>
+              <template x-for="d in T[tab].f" :key="tab+'-h-'+d[0]"><th x-text="d[1]"></th></template>
+              <th class="text-end pe-3">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="r in rows" :key="tab+'-'+r[T[tab].pk]">
+              <tr>
+                <td class="ps-3 text-muted" x-text="r[T[tab].pk]"></td>
+                <template x-for="d in T[tab].f" :key="tab+'-c-'+d[0]">
+                  <td>
+                    <template x-if="d[2]=='img'"><img x-show="r[d[0]]" :src="r[d[0]]" class="wimg" style="width:38px;height:38px"></template>
+                    <span x-show="d[2]!='img'" x-text="cell(d,r)"></span>
+                  </td>
+                </template>
+                <td class="text-end text-nowrap pe-3">
+                  <button class="btn btn-sm btn-outline-primary me-1" @click="editar(r)" title="Editar">✏️</button>
+                  <button class="btn btn-sm btn-outline-danger" @click="borrar(r)" title="Eliminar">🗑</button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div x-show="!rows.length" class="p-4 text-center text-muted">Sin registros todavía.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL AGREGAR / EDITAR -->
+  <div class="admin-modal-bg" x-show="modal" @click.self="cerrar()">
+    <div class="admin-modal">
+      <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <h5 class="fw-bold mb-0" x-text="(form[T[tab].pk]?'Editar ':'Agregar ')+T[tab].t"></h5>
+        <button type="button" class="btn-close" aria-label="Cerrar" @click="cerrar()"></button>
+      </div>
+      <template x-for="d in T[tab].f" :key="tab+'-f-'+d[0]">
+        <div class="mb-3">
+          <label class="form-label small fw-bold" x-text="d[1]"></label>
+          <template x-if="!d[2]||d[2]=='number'"><input class="form-control" :type="d[2]||'text'" x-model="form[d[0]]"></template>
+          <template x-if="d[2]=='textarea'"><textarea rows="4" class="form-control" x-model="form[d[0]]"></textarea></template>
+          <template x-if="d[2]&&d[2].startsWith('sel')">
+            <select class="form-select" x-model="form[d[0]]">
+              <option value="">— elegir —</option>
+              <template x-for="o in opts[sel(d).tb]||[]" :key="o[sel(d).pk]">
+                <option :value="o[sel(d).pk]" x-text="o[sel(d).pk]+' · '+o[sel(d).lb]"></option>
+              </template>
+            </select>
+          </template>
+          <template x-if="d[2]=='img'">
+            <div>
+              <input type="file" accept="image/*" class="form-control" @change="subir($event,d[0])">
+              <img x-show="form[d[0]]" :src="form[d[0]]" class="wimg mt-2">
+            </div>
+          </template>
+        </div>
+      </template>
+      <div x-show="ferr" class="text-danger small mb-3" x-text="ferr"></div>
+      <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+        <button class="btn btn-light border" @click="cerrar()">Cancelar</button>
+        <button class="btn btn-b px-4" @click="guardar()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>
